@@ -1,0 +1,1 @@
+Use mise, uv or whatever tool. See mise.toml to see what is available. When relevant, use context7 to read docs about the tools.

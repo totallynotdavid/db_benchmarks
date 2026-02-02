@@ -1,0 +1,11 @@
+target
+.venv
+bench_results
+bench_archive
+store
+metadata
+metadata_dropped
+*.csv
+*.db
+__pycache__
+*.parquet
