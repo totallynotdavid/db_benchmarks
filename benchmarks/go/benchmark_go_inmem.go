@@ -178,13 +178,14 @@ func benchmark(dniIndex, rucIndex, nameIndex map[string][]int, numQueries int, c
     return total_results, elapsed
 }
 
-func benchmarkConcurrent(dniIndex, rucIndex, nameIndex map[string][]int, numQueries int, numWorkers int, sampleDNIs, sampleRUCs, sampleNames []string) (int, time.Duration) {
+func benchmarkConcurrent(dniIndex, rucIndex, nameIndex map[string][]int, queriesPerWorker int, numWorkers int, sampleDNIs, sampleRUCs, sampleNames []string) (int, time.Duration) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	start := time.Now()
 
-	base := numQueries / numWorkers
-	extras := numQueries % numWorkers
+	totalQueries := queriesPerWorker * numWorkers
+	base := totalQueries / numWorkers
+	extras := totalQueries % numWorkers
 	total_results := 0
 
 	for w := 0; w < numWorkers; w++ {
@@ -209,21 +210,21 @@ func benchmarkConcurrent(dniIndex, rucIndex, nameIndex map[string][]int, numQuer
 
 	wg.Wait()
 	elapsed := time.Since(start)
-	fmt.Printf("Processed %d queries with %d workers in %v\n", numQueries*3, numWorkers, elapsed)
+	fmt.Printf("Processed %d queries with %d workers in %v\n", totalQueries*3, numWorkers, elapsed)
 	return total_results, elapsed
 }
 
 func main() {
 	// CLI flags
 	dataPath := flag.String("data", "joined_full.csv", "Path to joined CSV file")
-	queries := flag.Int("queries", 1000, "Number of queries per run")
+	queriesPerWorker := flag.Int("queries-per-worker", 1000, "Number of queries per worker")
 	workers := flag.Int("workers", 10, "Number of concurrent workers (goroutines)")
 	repeats := flag.Int("repeats", 1, "Number of repeats per configuration")
 	outDir := flag.String("out-dir", "bench_results/go/smoke", "Output directory for run logs")
 
 	flag.Parse()
 
-	fmt.Printf("[DBG] start main; data=%s queries=%d workers=%d repeats=%d\n", *dataPath, *queries, *workers, *repeats)
+	fmt.Printf("[DBG] start main; data=%s queries-per-worker=%d workers=%d repeats=%d\n", *dataPath, *queriesPerWorker, *workers, *repeats)
 	fmt.Printf("[DBG] loading data from %s...\n", *dataPath)
 	records, err := loadData(*dataPath)
 	if err != nil {
@@ -244,20 +245,20 @@ func main() {
 
 	for r := 0; r < *repeats; r++ {
 		// Sequential
-		fmt.Printf("[DBG] Run %d/%d - Benchmarking sequential (%d queries)...\n", r+1, *repeats, *queries)
-		totalSeq, elapsedSeq := benchmark(dniIndex, rucIndex, nameIndex, *queries, false, sampleDNIs, sampleRUCs, sampleNames)
+		fmt.Printf("[DBG] Run %d/%d - Benchmarking sequential (%d queries)...\n", r+1, *repeats, *queriesPerWorker)
+		totalSeq, elapsedSeq := benchmark(dniIndex, rucIndex, nameIndex, *queriesPerWorker, false, sampleDNIs, sampleRUCs, sampleNames)
 		fmt.Printf("[DBG] sequential done: results=%d elapsed=%v\n", totalSeq, elapsedSeq)
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)
 		peakRssKb := m.Sys / 1024
-		outFile := filepath.Join(*outDir, fmt.Sprintf("go_workers%d_queries%d_run%d_sequential.json", *workers, *queries, r+1))
+		outFile := filepath.Join(*outDir, fmt.Sprintf("go_workers%d_queries%d_run%d_sequential.json", *workers, *queriesPerWorker, r+1))
 		f, _ := os.Create(outFile)
 		enc := json.NewEncoder(f)
 		enc.Encode(map[string]interface{}{
 			"tool": "go",
 			"data": *dataPath,
 			"workers": *workers,
-			"queries": *queries,
+			"queries_per_worker": *queriesPerWorker,
 			"phase": "sequential",
 			"repeat": r+1,
 			"elapsed_seconds": elapsedSeq.Seconds(),
@@ -268,19 +269,19 @@ func main() {
 		f.Close()
 
 		// Concurrent
-		fmt.Printf("[DBG] Run %d/%d - Benchmarking concurrent (%d queries, %d workers)...\n", r+1, *repeats, *queries, *workers)
-		totalConc, elapsedConc := benchmarkConcurrent(dniIndex, rucIndex, nameIndex, *queries, *workers, sampleDNIs, sampleRUCs, sampleNames)
+		fmt.Printf("[DBG] Run %d/%d - Benchmarking concurrent (%d queries per worker, %d workers)...\n", r+1, *repeats, *queriesPerWorker, *workers)
+		totalConc, elapsedConc := benchmarkConcurrent(dniIndex, rucIndex, nameIndex, *queriesPerWorker, *workers, sampleDNIs, sampleRUCs, sampleNames)
 		fmt.Printf("[DBG] concurrent done: results=%d elapsed=%v\n", totalConc, elapsedConc)
 		runtime.ReadMemStats(&m)
 		peakRssKb = m.Sys / 1024
-		outFile = filepath.Join(*outDir, fmt.Sprintf("go_workers%d_queries%d_run%d_concurrent.json", *workers, *queries, r+1))
+		outFile = filepath.Join(*outDir, fmt.Sprintf("go_workers%d_queries%d_run%d_concurrent.json", *workers, *queriesPerWorker, r+1))
 		f, _ = os.Create(outFile)
 		enc = json.NewEncoder(f)
 		enc.Encode(map[string]interface{}{
 			"tool": "go",
 			"data": *dataPath,
 			"workers": *workers,
-			"queries": *queries,
+			"queries_per_worker": *queriesPerWorker,
 			"phase": "concurrent",
 			"repeat": r+1,
 			"elapsed_seconds": elapsedConc.Seconds(),

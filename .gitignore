@@ -9,3 +9,5 @@ metadata_dropped
 *.db
 __pycache__
 *.parquet
+*db-*
+go_bench

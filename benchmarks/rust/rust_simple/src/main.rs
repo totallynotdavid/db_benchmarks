@@ -12,7 +12,7 @@ struct RunResult {
     tool: String,
     data: String,
     workers: usize,
-    queries: usize,
+    queries_per_worker: usize,
     phase: String,
     repeat: usize,
     elapsed_seconds: f64,
@@ -34,7 +34,7 @@ fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--data" => { i += 1; data_path = args[i].clone(); }
-            "--queries" => { i += 1; queries = args[i].parse().unwrap_or(1000); }
+            "--queries-per-worker" => { i += 1; queries = args[i].parse().unwrap_or(1000); }
             "--workers" => { i += 1; workers = args[i].parse().unwrap_or(1); }
             "--repeats" => { i += 1; repeats = args[i].parse().unwrap_or(1); }
             "--out-dir" => { i += 1; out_dir = args[i].clone(); }
@@ -91,7 +91,7 @@ fn main() {
             tool: "rust".to_string(),
             data: data_path.clone(),
             workers,
-            queries,
+            queries_per_worker: queries,
             phase: "sequential".to_string(),
             repeat: rep,
             elapsed_seconds: elapsed_s,
@@ -104,7 +104,7 @@ fn main() {
         // concurrent
         println!("Run {}/{} - concurrent {} queries, {} workers", rep, repeats, queries, workers);
         let total_results = Arc::new(Mutex::new(0usize));
-        let per_worker = queries / workers;
+        let per_worker = queries;
         let mut handles = vec![];
         let dnis = Arc::new(sample_dnis.clone());
         let rucs = Arc::new(sample_rucs.clone());
@@ -143,7 +143,7 @@ fn main() {
             tool: "rust".to_string(),
             data: data_path.clone(),
             workers,
-            queries,
+            queries_per_worker: queries,
             phase: "concurrent".to_string(),
             repeat: rep,
             elapsed_seconds: elapsed_s,
