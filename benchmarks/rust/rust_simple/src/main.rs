@@ -200,7 +200,7 @@ fn process_chunked(path: &str, n_workers: usize) -> HashMap<Vec<u8>, (u64, f64, 
                     if let Some(pos) = line.iter().position(|&b| b == b';') {
                         let id = line[..pos].to_vec();
                         let val = &line[pos+1..];
-                        if let Ok(parsed) = fast_float::parse::<f64, _>(std::str::from_utf8(val).unwrap()) {
+                        if let Ok(parsed) = fast_float2::parse::<f64, _>(std::str::from_utf8(val).unwrap()) {
                             let e = map.entry(id).or_insert((0u64, parsed, parsed, parsed));
                             e.0 += 1;
                             e.1 += parsed;
