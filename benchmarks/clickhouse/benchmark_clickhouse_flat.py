@@ -25,7 +25,8 @@ from benchmarks.common.mem import peak_rss_kb, now_ts
 
 def benchmark_clickhouse(host, port, user, password, queries_per_worker, workers, repeats, out_dir):
     try:
-        client = clickhouse_connect.get_client(host=host, port=port, username=user, password=password)
+        # The worker threads share this client, and a ClickHouse session runs one query at a time.
+        client = clickhouse_connect.get_client(host=host, port=port, username=user, password=password, autogenerate_session_id=False)
         client.command('SELECT 1')
     except Exception as e:
         print(f"ClickHouse unreachable: {e}")
