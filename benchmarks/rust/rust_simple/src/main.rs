@@ -170,20 +170,13 @@ fn process_chunked(path: &str, n_workers: usize) -> HashMap<Vec<u8>, (u64, f64, 
                 Ok(n) => n,
                 Err(_) => break,
             };
-            let slice = &buf[..n];
-            if !carry.is_empty() {
-                carry.extend_from_slice(slice);
-                let boxed = carry.clone().into_boxed_slice();
-                sender.send(boxed).unwrap();
-                carry.clear();
-                continue;
+            carry.extend_from_slice(&buf[..n]);
+            // Workers parse each chunk alone, so a chunk must end at a line break.
+            if let Some(pos) = carry.iter().rposition(|&b| b == b'\n') {
+                let rest = carry.split_off(pos + 1);
+                let chunk = std::mem::replace(&mut carry, rest);
+                sender.send(chunk.into_boxed_slice()).unwrap();
             }
-            if let Some(pos) = slice.iter().rposition(|&b| b == b'\n') {
-                let to_send = &slice[..=pos];
-                sender.send(to_send.to_vec().into_boxed_slice()).unwrap();
-                let rest = &slice[pos+1..];
-                if !rest.is_empty() { carry.extend_from_slice(rest); }
-            } else { carry.extend_from_slice(slice); }
         }
         if !carry.is_empty() { sender.send(carry.into_boxed_slice()).unwrap(); }
         drop(sender);
@@ -200,7 +193,7 @@ fn process_chunked(path: &str, n_workers: usize) -> HashMap<Vec<u8>, (u64, f64, 
                     if let Some(pos) = line.iter().position(|&b| b == b';') {
                         let id = line[..pos].to_vec();
                         let val = &line[pos+1..];
-                        if let Ok(parsed) = fast_float::parse::<f64, _>(std::str::from_utf8(val).unwrap()) {
+                        if let Ok(parsed) = fast_float2::parse::<f64, _>(std::str::from_utf8(val).unwrap()) {
                             let e = map.entry(id).or_insert((0u64, parsed, parsed, parsed));
                             e.0 += 1;
                             e.1 += parsed;

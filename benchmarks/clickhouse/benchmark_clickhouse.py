@@ -22,14 +22,13 @@ def benchmark_clickhouse():
     # No automatic fallback: fail fast if ClickHouse is not reachable
     try:
         client = clickhouse_connect.get_client(host=args.host, port=args.port, username=args.user, password=args.password)
-        # quick server info ping
-        client.get_server_info()
+        client.command('SELECT 1')
     except Exception as e:
         print(f"ClickHouse not reachable at {args.host}:{args.port} ({e}). Skipping benchmark.")
         sys.exit(0)
 
     # Create tables
-    client.execute("""
+    client.command("""
     CREATE TABLE IF NOT EXISTS phones (
         documento String,
         celular String,
@@ -40,7 +39,7 @@ def benchmark_clickhouse():
     ORDER BY documento
     """)
 
-    client.execute("""
+    client.command("""
     CREATE TABLE IF NOT EXISTS representatives (
         documento String,
         nombre String,
@@ -52,8 +51,9 @@ def benchmark_clickhouse():
 
     # Load sample data
     print("Loading sample data into ClickHouse...")
-    df_phones = pd.read_csv('data/celulares.txt', encoding='latin-1', nrows=100000)
-    df_reps = pd.read_csv('data/Representantes_ENRIQUECIDO.txt', sep='|', nrows=50000)
+    # Every column is a ClickHouse String, so pandas must not infer numbers or NaN.
+    df_phones = pd.read_csv('data/celulares.txt', encoding='latin-1', nrows=100000, dtype=str, keep_default_na=False)
+    df_reps = pd.read_csv('data/Representantes_ENRIQUECIDO.txt', sep='|', nrows=50000, dtype=str, keep_default_na=False)
 
     # Insert data
     start = time.time()
@@ -101,7 +101,7 @@ def benchmark_clickhouse():
     print(f"   Group by: {group_time:.3f}s")
 
     print("\nClickHouse Results:")
-    print(f"  CLARO count: {result}")
+    print(f"  Top operators: {result.result_rows}")
     # Emit JSONL summary for this smoke run
     try:
         peak = peak_rss_kb()
@@ -117,8 +117,8 @@ def benchmark_clickhouse():
     write_jsonl(out_file, out_obj)
     print(f"(log: {out_file})")
     # Cleanup
-    client.execute("DROP TABLE phones")
-    client.execute("DROP TABLE representatives")
+    client.command("DROP TABLE phones")
+    client.command("DROP TABLE representatives")
 
 
 
